@@ -2,23 +2,23 @@
 #include "kernel/common.cl"
 #include "kernel/ec.cl"
 #include "kernel/sha256.cl"
-#include "kernel/sha512.cl"
+include "kernel/sha512.cl"
 
 void to_base58(const uchar *data, int len, char *out) {
   const char alphabet[] = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
-  uchar- buffer[34] = {0};
+  uchar buffer[34] = {0};
   int j = 33;
-  int- start_at = 34 - len;
+  int start_at = 34 - len;
   for (int i = 0; i < len; i++) {
     buffer[start_at + i] = data[i];
   }
 
-  int- size = 34;
+  int size = 34;
   while (size > 0 && buffer[size - 1] == 0) {
     size--;
   }
 
-  int- out_len = 0;
+  int out_len = 0;
   for (int i = 0; i < size; i++) {
     int carry = buffer[i];
     int k = 0;
@@ -48,7 +48,9 @@ void to_base58(const uchar *data, int len, char *out) {
 }
 
 __kernel void verify(__global uint *mnemonicWords, __global ulong *H,
-                     __global ulong *L, __global ulong *output, __global const char *addresses, int num_addresses) {
+                     __global ulong *L, __global ulong *output,
+                     __global const char *addresses, int num_addresses,
+                     __global const uchar *bloom_filter_bits, int bloom_filter_size, int bloom_filter_hash_count) {
   int gid = get_global_id(0);
   if (gid > 0)
     return;
@@ -111,6 +113,22 @@ __kernel void verify(__global uint *mnemonicWords, __global ulong *H,
 
   uchar ripemd160_result[20];
   ripemd160(sha256_result, 32, ripemd160_result);
+
+  // Bloom filter check
+  if(bloom_filter_size > 0) {
+      bool might_be_present = true;
+      for (int i = 0; i < bloom_filter_hash_count; i++) {
+          uint hash_val;
+          sha256_hash_with_seed(ripemd160_result, 20, i, &hash_val);
+          if ((bloom_filter_bits[ (hash_val % bloom_filter_size) / 8] & (1 << ((hash_val % bloom_filter_size) % 8))) == 0) {
+              might_be_present = false;
+              break;
+          }
+      }
+      if(!might_be_present) {
+          return;
+      }
+  }
 
   uchar address_with_version[21];
   address_with_version[0] = 0;

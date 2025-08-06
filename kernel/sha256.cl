@@ -92,3 +92,66 @@ uchar sha256_from_byte(ulong max, ulong min) {
 #undef H5
 #undef H6
 #undef H7
+
+void sha256_hash_with_seed(const uchar *data, int len, uint seed, uint *hash_val) {
+    uint w[64] = {0};
+    uint a, b, c, d, e, f, g, h, temp1, temp2;
+
+    // Copy data to w
+    for(int i=0; i<len/4; i++) {
+        w[i] = (data[i*4] << 24) | (data[i*4+1] << 16) | (data[i*4+2] << 8) | data[i*4+3];
+    }
+    int last_word_idx = len/4;
+    int last_word_bytes = len%4;
+    if(last_word_bytes > 0) {
+        w[last_word_idx] = 0;
+        for(int i=0; i<last_word_bytes; i++) {
+            w[last_word_idx] |= data[last_word_idx*4 + i] << (8*(3-i));
+        }
+        w[last_word_idx] |= 0x80 << (8*(3-last_word_bytes));
+    } else {
+        w[last_word_idx] = 0x80000000;
+    }
+
+    w[15] = (len*8) + (4*8); // Add length of seed
+
+    // Add seed
+    w[14] = seed;
+
+    #pragma unroll
+    for (int i = 16; i < 64; ++i) {
+        w[i] = w[i - 16] +
+               ((ROTR_256(w[i - 15], 7)) ^ (ROTR_256(w[i - 15], 18)) ^
+                (w[i - 15] >> 3)) +
+               w[i - 7] +
+               ((ROTR_256(w[i - 2], 17)) ^ (ROTR_256(w[i - 2], 19)) ^
+                (w[i - 2] >> 10));
+    }
+
+    a = 0x6a09e667;
+    b = 0xbb67ae85;
+    c = 0x3c6ef372;
+    d = 0xa54ff53a;
+    e = 0x510e527f;
+    f = 0x9b05688c;
+    g = 0x1f83d9ab;
+    h = 0x5be0cd19;
+
+    #pragma unroll
+    for (int i = 0; i < 64; ++i) {
+        temp1 = h + ((ROTR_256(e, 6)) ^ (ROTR_256(e, 11)) ^ (ROTR_256(e, 25))) +
+                ((e & f) ^ ((~e) & g)) + K_256[i] + w[i];
+        temp2 = ((ROTR_256(a, 2)) ^ (ROTR_256(a, 13)) ^ (ROTR_256(a, 22))) +
+                ((a & b) ^ (a & c) ^ (b & c));
+        h = g;
+        g = f;
+        f = e;
+        e = d + temp1;
+        d = c;
+        c = b;
+        b = a;
+        a = temp1 + temp2;
+    }
+
+    *hash_val = a + 0x6a09e667;
+}

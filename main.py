@@ -6,10 +6,17 @@ import random
 import hashlib
 import hmac
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from bloom_filter import BloomFilter
+import hashlib
 
 # Converter
 import os
 os.environ['PYOPENCL_COMPILER_OUTPUT'] = '1'
+
+def ripemd160(x):
+    d = hashlib.new('ripemd160')
+    d.update(x)
+    return d.digest()
 
 BIP39_WORDLIST = [
     "abandon", "ability", "able", "about", "above", "absent", "absorb", "abstract", "absurd", "abuse", "access", "accident",
@@ -202,7 +209,7 @@ print(f"Rodando OpenCL com {global_workers} GPU THREADS e {repeater_workers * gl
 
 
 
-def run_kernel(program, queue, addresses=None, found_callback=None):
+def run_kernel(program, queue, addresses=None, found_callback=None, bloom_filter=None):
     context = program.context
     kernel = program.verify
     elements = global_workers * 12000
@@ -227,7 +234,14 @@ def run_kernel(program, queue, addresses=None, found_callback=None):
         num_addresses = 0
 
     output_buf = cl.Buffer(context, cl.mem_flags.WRITE_ONLY, elements * (128 + 35)) # 128 for mnemonic, 35 for address
-    kernel.set_args(p, high_buf, low_buf, output_buf, addresses_buf, np.int32(num_addresses))
+
+    if bloom_filter:
+        bloom_filter_buf = cl.Buffer(context, cl.mem_flags.READ_ONLY | cl.mem_flags.COPY_HOST_PTR, hostbuf=np.array(bloom_filter.bit_array, dtype=np.uint8))
+        kernel.set_args(p, high_buf, low_buf, output_buf, addresses_buf, np.int32(num_addresses), bloom_filter_buf, np.int32(bloom_filter.size), np.int32(bloom_filter.hash_count))
+    else:
+        # Create empty buffer for bloom filter
+        bloom_filter_buf = cl.Buffer(context, cl.mem_flags.READ_ONLY, size=1)
+        kernel.set_args(p, high_buf, low_buf, output_buf, addresses_buf, np.int32(num_addresses), bloom_filter_buf, np.int32(0), np.int32(0))
 
     event = cl.enqueue_nd_range_kernel(queue, kernel, tw, tt)
 
@@ -334,6 +348,8 @@ def main():
     parser = argparse.ArgumentParser(description="Bitcoin Seed Cracker")
     parser.add_argument('--generate-mnemonic', action='store_true', help='Generate a random 12-word mnemonic phrase.')
     parser.add_argument('--database', type=str, help='Path to the address database file.')
+    parser.add_argument('--bloom-filter', action='store_true', help='Enable the bloom filter.')
+    parser.add_argument('--fp-rate', type=float, default=1e-6, help='False positive rate for the bloom filter.')
     args = parser.parse_args()
 
     if args.generate_mnemonic:
@@ -343,6 +359,14 @@ def main():
     addresses = None
     if args.database:
         addresses = carregar_wallets(args.database)
+
+    bloom_filter = None
+    if args.bloom_filter and addresses:
+        print("Creating bloom filter...")
+        bloom_filter = BloomFilter(len(addresses), args.fp_rate)
+        for addr in addresses:
+            bloom_filter.add(addr)
+        print("Bloom filter created.")
 
     try:
         platforms = cl.get_platforms()
@@ -367,7 +391,7 @@ def main():
         else:
             print("Perfilamento habilitado.")
 
-        run_kernel(program, queue, addresses=addresses, found_callback=found_callback)
+        run_kernel(program, queue, addresses=addresses, found_callback=found_callback, bloom_filter=bloom_filter)
 
         print("Kernel executado com sucesso.")
     except cl.cffi_cl.RuntimeError as e:
