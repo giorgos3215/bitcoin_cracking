@@ -40,6 +40,29 @@ NVIDIA GeForce RTX 3060 / 230k seed/sec
 
 - The Future of Technology: The figure 2 quadrillion is a benchmark that challenges us to continuously evolve our digital infrastructures and cryptographic technologies. As we push the boundaries of what is possible, the numbers that once seemed unreachable become part of our everyday reality, urging us to innovate and secure the digital cosmos
 
+## Usage
+
+### Generate a new 12-word mnemonic
+To generate a new random 12-word mnemonic phrase, run the following command:
+```
+python3 main.py --generate-mnemonic
+```
+
+### Database Mode
+The database mode allows you to search for addresses from a file. The file should contain one address per line.
+
+**1. Convert the address file to binary format**
+For better performance, it's recommended to convert the text-based address file to a binary format. Use the `convert_addresses.py` script for this:
+```
+python3 convert_addresses.py addresses.txt addresses.bin
+```
+
+**2. Run the cracker with the database**
+Once you have the binary address file, you can run the cracker with the `--database` flag:
+```
+python3 main.py --database addresses.bin
+```
+When a matching address is found, the mnemonic and the address will be printed to the console.
 
 ## 🛠️ Optimizations
 
@@ -105,10 +128,10 @@ Since the first mnemonics remain unchanged, the SHA-512/SHA-256 values can be pr
 
 ## 🔮 Future Directions
 
-1. **Add Multi-GPU Support**  
+1. **Add Multi-GPU Support**
    Expand kernel support for multi-GPU configurations to further enhance scalability and processing speed. This will allow distributed workloads across multiple GPUs, increasing the validation throughput significantly.
 
-2. **Address Derivation and Comparison**  
+2. **Address Derivation and Comparison**
    Extend the implementation to not only perform PBKDF2-HMAC-SHA512 but also derive **public addresses** based on the user-defined derivation path (e.g., BIP-32 or BIP-44 standards). The derived addresses will then be compared against the user-provided Bitcoin or cryptocurrency address to identify the correct mnemonic.
 
    Steps for this feature:
@@ -124,7 +147,7 @@ Since the first mnemonics remain unchanged, the SHA-512/SHA-256 values can be pr
 
 This project showcases the power of GPU acceleration and kernel optimization in solving computationally intensive challenges. With these techniques, we achieved a very good performance in Bitcoin seed recovery.
 
-Feel free to contribute, suggest improvements, or open an issue if you have any ideas. 
+Feel free to contribute, suggest improvements, or open an issue if you have any ideas.
 
 
 **Regards**
@@ -134,4 +157,3 @@ Feel free to contribute, suggest improvements, or open an issue if you have any 
     Security Researcher
 	email[@]brunodasilva.com
     2024
-
